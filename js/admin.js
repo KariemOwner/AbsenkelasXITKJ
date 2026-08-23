@@ -748,58 +748,32 @@ export class AdminPortal {
   // ==========================================
   renderAIAgentView() {
     return `
-      <div class="ai-agent-container">
-        <div class="glass-card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">🤖 AI Agent Helper (Otomatisasi Presensi)</h2>
-              <p class="card-subtitle">Upload file rekap (PDF/Excel) dari Sekretaris atau hasil Scan. AI akan otomatis membaca data dan mengupdate presensi.</p>
+      <div class="chat-container admin-ai-chat" style="height: 600px; display: flex; flex-direction: column;">
+        <div class="glass-card" style="margin-bottom: 15px; padding: 15px;">
+          <h2 class="card-title">🤖 AI Agent Helper (Admin)</h2>
+          <p class="card-subtitle">Chat dengan AI untuk buat dokumen, ubah absen, atau upload rekap (PDF/Excel).</p>
+        </div>
+
+        <div class="chat-messages" id="admin-chat-area" style="flex: 1; overflow-y: auto; padding: 10px; background: rgba(0,0,0,0.1); border-radius: 8px; margin-bottom: 15px;">
+          <div class="chat-bubble ai">
+            <div class="bubble-avatar">✨</div>
+            <div class="bubble-content">
+              Halo Admin! Mau dibantu apa hari ini? Anda bisa upload file absen dengan icon 📎, atau suruh saya bikin dokumen resmi.
             </div>
           </div>
+        </div>
+        
+        <div class="chat-input-area" style="display: flex; gap: 10px; align-items: center; background: var(--bg-surface-elevated); padding: 10px; border-radius: 8px;">
+          <button class="btn btn-icon" id="btn-admin-ai-upload" title="Upload Dokumen/Rekap" style="font-size: 1.2rem; padding: 5px 10px;">📎</button>
+          <input type="file" id="admin-ai-file" accept=".pdf,.xlsx,.xls" style="display:none;" />
           
-          <div class="ai-upload-zone" id="ai-drop-zone">
-            <div class="ai-upload-icon">📂</div>
-            <h3>Drag & Drop File Rekapan (PDF/Excel) di sini</h3>
-            <p class="text-muted" style="margin: 8px 0;">atau klik untuk memilih file manual</p>
-            <input type="file" id="ai-file-input" accept=".pdf,.xlsx,.xls" style="display:none;" />
-            <button class="btn btn-primary" id="btn-browse-ai">Pilih File</button>
-          </div>
-
-          <div style="text-align: center; margin: 16px 0;">
-            <span style="background: var(--bg-surface-elevated); padding: 4px 12px; border-radius: 20px; font-size: 0.85rem; color: var(--text-muted);">ATAU</span>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Ketik Laporan Kehadiran Manual</label>
-            <textarea id="ai-manual-text" class="form-control" rows="3" placeholder="Contoh: Hari ini Iqbal sakit dengan alasan jatuh dari mars, dan Sultan alpha..."></textarea>
-            <button class="btn btn-primary" id="btn-process-manual-ai" style="margin-top: 10px; width: 100%;">Proses Teks</button>
-          </div>
-
-          <div id="ai-processing-status" style="display: none; text-align: center; margin: 20px 0;">
-            <div class="pulse-dot" style="width: 16px; height: 16px; display: inline-block; background: var(--primary);"></div>
-            <h4 style="margin-top: 10px;" id="ai-status-text">AI sedang membaca dokumen...</h4>
-          </div>
-
-          <div id="ai-result-container" style="display: none; margin-top: 20px;">
-            <h4>Hasil Ekstraksi AI:</h4>
-            <div class="table-responsive" style="margin-top: 10px;">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>No Absen</th>
-                    <th>Nama</th>
-                    <th>Status</th>
-                    <th>Alasan</th>
-                  </tr>
-                </thead>
-                <tbody id="ai-result-tbody"></tbody>
-              </table>
-            </div>
-            <div style="margin-top: 16px; display: flex; gap: 10px; justify-content: flex-end;">
-              <button class="btn btn-outline" id="btn-cancel-ai-result">Batal</button>
-              <button class="btn btn-success" id="btn-apply-ai-result">✅ Terapkan ke Data Hari Ini</button>
-            </div>
-          </div>
+          <input type="text" id="admin-chat-input" class="form-control" placeholder="Ketik pesan atau absen manual..." style="flex: 1;" autocomplete="off" />
+          <button class="btn btn-primary" id="btn-admin-send-chat" style="padding: 8px 16px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+          </button>
+        </div>
+        <div class="chat-disclaimer" style="text-align: center; font-size: 0.8rem; margin-top: 5px; color: var(--text-muted);">
+          AI dapat melakukan kesalahan. Harap periksa hasil pembuatan dokumen atau perubahan absen.
         </div>
       </div>
     `;
@@ -1314,172 +1288,192 @@ export class AdminPortal {
     }
 
     // AI Agent Helper Events
-    const dropZone = document.getElementById('ai-drop-zone');
-    const fileInput = document.getElementById('ai-file-input');
-    const btnBrowse = document.getElementById('btn-browse-ai');
-    let aiExtractedData = null;
-
-    if (dropZone && fileInput && btnBrowse) {
-      btnBrowse.onclick = () => fileInput.click();
-      
-      dropZone.ondragover = (e) => {
-        e.preventDefault();
-        dropZone.classList.add('dragover');
-      };
-      
-      dropZone.ondragleave = () => {
-        dropZone.classList.remove('dragover');
-      };
-
-      dropZone.ondrop = (e) => {
-        e.preventDefault();
-        dropZone.classList.remove('dragover');
-        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          this.processAIAgentFile(e.dataTransfer.files[0]);
-        }
-      };
-
-      fileInput.onchange = (e) => {
-        if (e.target.files && e.target.files.length > 0) {
-          this.processAIAgentFile(e.target.files[0]);
-        }
-      };
-    }
-
-    const btnProcessManual = document.getElementById('btn-process-manual-ai');
-    const manualTextInput = document.getElementById('ai-manual-text');
-    if (btnProcessManual && manualTextInput) {
-      btnProcessManual.onclick = () => {
-        const text = manualTextInput.value.trim();
-        if (text) {
-          this.processAIAgentData(text, 'Membaca teks laporan manual...');
-        } else {
-          this.app.toast('Harap masukkan teks laporan terlebih dahulu.', 'warning');
-        }
-      };
-    }
-
-    const btnCancelAI = document.getElementById('btn-cancel-ai-result');
-    if (btnCancelAI) {
-      btnCancelAI.onclick = () => {
-        document.getElementById('ai-result-container').style.display = 'none';
-        aiExtractedData = null;
-      };
-    }
-
-    const btnApplyAI = document.getElementById('btn-apply-ai-result');
-    if (btnApplyAI) {
-      btnApplyAI.onclick = () => {
-        if (!aiExtractedData) return;
-        
-        let applied = 0;
-        aiExtractedData.forEach(item => {
-          const student = Storage.getStudents().find(s => String(s.no_absen) === String(item.no_absen));
-          if (student) {
-            Storage.setStudentAttendance(this.selectedDate, student.id, {
-              status: item.status.toLowerCase(),
-              reason: item.alasan || '-',
-              category: item.status.toUpperCase(),
-              updatedBy: 'AI Agent'
-            });
-            applied++;
-          }
-        });
-
-        this.app.toast(`${applied} data presensi berhasil diupdate oleh AI Agent! 🤖`, 'success');
-        this.currentTab = 'daily';
-        this.render();
-      };
-    }
-  }
-
-  async processAIAgentFile(file) {
-    try {
-      let rawText = '';
-      if (file.name.toLowerCase().endsWith('.pdf')) {
-        rawText = await window.AIAgent.extractTextFromPDF(file);
-        this.processAIAgentData(rawText, 'Membaca teks dari dokumen PDF...');
-      } else if (file.name.toLowerCase().endsWith('.xls') || file.name.toLowerCase().endsWith('.xlsx')) {
-        rawText = await window.AIAgent.extractTextFromExcel(file);
-        this.processAIAgentData(rawText, 'Membaca data dari dokumen Excel...');
-      } else {
-        throw new Error('Format file tidak didukung. Harap upload PDF atau Excel.');
-      }
-    } catch (err) {
-      this.app.toast(err.message || 'Terjadi kesalahan saat membaca file.', 'error');
-    }
-  }
-
-  async processAIAgentData(rawText, initialStatusText) {
-    if (!window.AIAgent) {
-      this.app.toast('AI Agent belum termuat sepenuhnya.', 'error');
-      return;
-    }
-
-    const statusEl = document.getElementById('ai-processing-status');
-    const resultEl = document.getElementById('ai-result-container');
-    const tbody = document.getElementById('ai-result-tbody');
-    const statusText = document.getElementById('ai-status-text');
-
-    statusEl.style.display = 'block';
-    resultEl.style.display = 'none';
-    statusText.textContent = initialStatusText || 'Memproses teks...';
+    const chatInput = document.getElementById('admin-chat-input');
+    const btnSendChat = document.getElementById('btn-admin-send-chat');
+    const btnUpload = document.getElementById('btn-admin-ai-upload');
+    const fileInput = document.getElementById('admin-ai-file');
     
-    try {
-      statusText.textContent = 'Menghubungi AI untuk mengekstrak data kehadiran...';
-      const extracted = await window.AIAgent.extractAttendanceFromText(rawText, this.selectedDate);
+    if (chatInput && btnSendChat && btnUpload && fileInput) {
+      this.adminChatHistory = this.adminChatHistory || [];
       
-      statusEl.style.display = 'none';
-      
-      if (!extracted || extracted.length === 0) {
-        this.app.toast('AI tidak menemukan data izin/sakit/alpha dari teks ini.', 'warning');
-        return;
-      }
+      const sendAdminChat = async (text, fileContext = '') => {
+        const chatArea = document.getElementById('admin-chat-area');
+        if (!text && !fileContext) return;
+        
+        let displayUserText = text;
+        let promptText = text;
 
-      // Render table
-      tbody.innerHTML = extracted.map(item => `
-        <tr>
-          <td>${item.no_absen}</td>
-          <td>${this.escapeHtml(item.nama)}</td>
-          <td><span class="status-pill status-${item.status.toLowerCase()}">${item.status.toUpperCase()}</span></td>
-          <td>${this.escapeHtml(item.alasan)}</td>
-        </tr>
-      `).join('');
+        if (fileContext) {
+          displayUserText = `📎 *[Mengirim Dokumen]*\n${text}`;
+          promptText = `Tolong proses/analisa dokumen berikut:\n\n"""\n${fileContext}\n"""\n\nPesan Tambahan: ${text}`;
+        }
+        
+        // Render user bubble
+        chatArea.insertAdjacentHTML('beforeend', `
+          <div class="chat-bubble user">
+            <div class="bubble-content">${marked.parse(displayUserText)}</div>
+          </div>
+        `);
+        
+        chatInput.value = '';
+        chatInput.disabled = true;
+        btnSendChat.disabled = true;
+        btnUpload.disabled = true;
 
-      resultEl.style.display = 'block';
+        const thinkingId = 'think-admin-' + Date.now();
+        chatArea.insertAdjacentHTML('beforeend', `
+          <div class="chat-bubble ai" id="container-${thinkingId}">
+            <div class="bubble-avatar">✨</div>
+            <div class="bubble-content" id="${thinkingId}">
+              <span class="pulse-dot" style="display:inline-block; width:10px; height:10px;"></span> Mengetik...
+            </div>
+          </div>
+        `);
+        chatArea.scrollTop = chatArea.scrollHeight;
 
-      // Hacky way to store data so button click can access it
-      document.getElementById('btn-apply-ai-result').onclick = () => {
-        let applied = 0;
-        extracted.forEach(item => {
-          const student = Storage.getStudents().find(s => String(s.no_absen) === String(item.no_absen));
-          if (student) {
-            Storage.setStudentAttendance(this.selectedDate, student.id, {
-              status: item.status.toLowerCase(),
-              reason: item.alasan || '-',
-              category: item.status.toUpperCase(),
-              updatedBy: 'AI Agent'
-            });
-            applied++;
+        try {
+          if (!window.AIAgent) throw new Error('AI Agent tidak tersedia.');
+          const response = await window.AIAgent.chatAdmin(promptText, this.adminChatHistory, this.selectedDate);
+          
+          this.adminChatHistory.push({ role: 'user', content: promptText });
+          this.adminChatHistory.push({ role: 'assistant', content: response });
+
+          // Cek apakah ada block JSON
+          let finalResponse = response;
+          let jsonBlock = null;
+          const jsonRegex = /```json\s*(\{[\s\S]*?\})\s*```/;
+          const match = response.match(jsonRegex);
+          if (match) {
+            finalResponse = response.replace(jsonRegex, '').trim();
+            try {
+              jsonBlock = JSON.parse(match[1]);
+            } catch (e) {
+              console.warn("Gagal parse JSON dari AI", e);
+            }
           }
-        });
 
-        this.app.toast(`${applied} data presensi berhasil diupdate oleh AI Agent! 🤖`, 'success');
-        this.currentTab = 'daily';
-        
-        // Clear manual text if any
-        const manualTextInput = document.getElementById('ai-manual-text');
-        if (manualTextInput) manualTextInput.value = '';
-        
-        this.render();
+          let htmlContent = marked.parse(finalResponse);
+          
+          // Tambahkan tombol download dokumen jika response panjang
+          if (finalResponse.length > 100) {
+            htmlContent += `
+              <div style="margin-top: 15px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1);">
+                <button class="btn btn-outline btn-sm btn-download-doc" data-content="${encodeURIComponent(finalResponse)}">
+                  📄 Download sbg Dokumen (TXT)
+                </button>
+              </div>
+            `;
+          }
+          
+          // Jika ada JSON (konfirmasi perubahan absen)
+          if (jsonBlock && jsonBlock.extracted && jsonBlock.extracted.length > 0) {
+            const tableRows = jsonBlock.extracted.map(item => `
+              <tr>
+                <td>${item.no_absen}</td>
+                <td>${this.escapeHtml(item.nama)}</td>
+                <td><span class="status-pill status-${item.status.toLowerCase()}">${item.status.toUpperCase()}</span></td>
+                <td>${this.escapeHtml(item.alasan)}</td>
+              </tr>
+            `).join('');
+
+            const tableHtml = `
+              <div class="ai-confirm-card" style="margin-top: 15px; background: var(--bg-surface-elevated); padding: 12px; border-radius: 8px; border: 1px solid var(--primary-light);">
+                <h4 style="margin-top:0; margin-bottom: 10px; font-size: 0.95rem;">Konfirmasi Perubahan Absen</h4>
+                <div class="table-responsive" style="margin-bottom: 10px;">
+                  <table class="data-table" style="font-size: 0.85rem;">
+                    <thead><tr><th>No</th><th>Nama</th><th>Status</th><th>Alasan</th></tr></thead>
+                    <tbody>${tableRows}</tbody>
+                  </table>
+                </div>
+                <button class="btn btn-success btn-sm btn-apply-ai-chat" data-json="${encodeURIComponent(JSON.stringify(jsonBlock.extracted))}">
+                  ✅ Terapkan ke Data Hari Ini
+                </button>
+              </div>
+            `;
+            htmlContent += tableHtml;
+          }
+
+          document.getElementById(thinkingId).innerHTML = htmlContent;
+
+          // Event listeners untuk tombol-tombol yang baru di-render
+          document.querySelectorAll(`#container-${thinkingId} .btn-download-doc`).forEach(btn => {
+            btn.onclick = (e) => {
+              const content = decodeURIComponent(e.currentTarget.dataset.content);
+              const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `Dokumen_AI_${Date.now()}.txt`;
+              a.click();
+              URL.revokeObjectURL(url);
+            };
+          });
+
+          document.querySelectorAll(`#container-${thinkingId} .btn-apply-ai-chat`).forEach(btn => {
+            btn.onclick = (e) => {
+              const data = JSON.parse(decodeURIComponent(e.currentTarget.dataset.json));
+              let applied = 0;
+              data.forEach(item => {
+                const student = Storage.getStudents().find(s => String(s.no_absen) === String(item.no_absen));
+                if (student) {
+                  Storage.setStudentAttendance(this.selectedDate, student.id, {
+                    status: item.status.toLowerCase(),
+                    reason: item.alasan || '-',
+                    category: item.status.toUpperCase(),
+                    updatedBy: 'AI Agent'
+                  });
+                  applied++;
+                }
+              });
+              this.app.toast(`${applied} data presensi berhasil diupdate oleh AI Agent! 🤖`, 'success');
+              // Hapus tombol supaya gak diklik dua kali
+              e.currentTarget.style.display = 'none';
+              e.currentTarget.insertAdjacentHTML('afterend', '<span class="text-success">✅ Berhasil diterapkan!</span>');
+            };
+          });
+
+        } catch (err) {
+          document.getElementById(thinkingId).innerHTML = `<span class="text-danger">⚠️ ${err.message || 'Gagal memproses data.'}</span>`;
+        }
+
+        chatInput.disabled = false;
+        btnSendChat.disabled = false;
+        btnUpload.disabled = false;
+        chatInput.focus();
+        chatArea.scrollTop = chatArea.scrollHeight;
       };
-      
-    } catch (err) {
-      console.error(err);
-      statusEl.style.display = 'none';
-      this.app.toast(err.message || 'Terjadi kesalahan saat memproses data ke AI.', 'error');
+
+      btnSendChat.onclick = () => sendAdminChat(chatInput.value.trim());
+      chatInput.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          sendAdminChat(chatInput.value.trim());
+        }
+      };
+
+      btnUpload.onclick = () => fileInput.click();
+      fileInput.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        try {
+          this.app.toast('Sedang membaca file...', 'info');
+          let rawText = '';
+          if (file.name.toLowerCase().endsWith('.pdf')) {
+            rawText = await window.AIAgent.extractTextFromPDF(file);
+          } else if (file.name.toLowerCase().endsWith('.xls') || file.name.toLowerCase().endsWith('.xlsx')) {
+            rawText = await window.AIAgent.extractTextFromExcel(file);
+          } else {
+            throw new Error('Format file tidak didukung. Harap upload PDF atau Excel.');
+          }
+          
+          sendAdminChat(chatInput.value.trim() || 'Tolong ekstrak absen dari dokumen ini', rawText);
+        } catch (err) {
+          this.app.toast(err.message || 'Gagal membaca file', 'error');
+        }
+        fileInput.value = '';
+      };
     }
-  }
 
   // ==========================================
   // ACTION HANDLERS & MODALS

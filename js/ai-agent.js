@@ -151,8 +151,37 @@ export class AIAgent {
     }
   }
 
+  // Helper: Real-time Web Search (CORS Proxy + Wikipedia)
+  static async performWebSearch(query) {
+    try {
+      // Prioritaskan pencarian spesifik di Wikipedia Indonesia
+      const wikiUrl = `https://id.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=&format=json&origin=*`;
+      const res = await this.fetchWithTimeout(wikiUrl, {}, 5000);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.query && data.query.search && data.query.search.length > 0) {
+          const topResults = data.query.search.slice(0, 3).map(item => {
+            // Hapus HTML tags dari snippet
+            let cleanSnippet = item.snippet.replace(/<\/?[^>]+(>|$)/g, "");
+            return `Sumber: Wikipedia (${item.title})\nKonteks: ${cleanSnippet}`;
+          });
+          return topResults.join('\n\n');
+        }
+      }
+    } catch (e) {
+      console.warn('Wikipedia search failed:', e);
+    }
+    return "Tidak ada hasil pencarian real-time yang relevan.";
+  }
+
   // Khusus untuk AI Chatbot Siswa
-  static async chatStudent(userMessage, chatHistory = []) {
+  static async chatStudent(userMessage, chatHistory = [], enableWebSearch = false) {
+    let contextStr = '';
+    if (enableWebSearch) {
+      const searchResults = await this.performWebSearch(userMessage);
+      contextStr = `\n\n[HASIL PENCARIAN REAL-TIME DARI INTERNET UNTUK MENJAWAB PERTANYAAN USER]:\n${searchResults}\n\nJawablah berdasarkan informasi di atas jika relevan, dan sebutkan sumbernya secara ringkas. Jika tidak relevan, abaikan konteks ini.`;
+    }
+
     const systemPrompt = `Kamu adalah AI Asisten Siswa SMK Karya Guna 2 Bekasi (kg2.sch.id), khususnya untuk kelas XI TKJ 1.
 Tugas utama kamu adalah membantu siswa dalam kegiatan belajar mengajar, menjawab pertanyaan seputar sekolah, IT, Jaringan (TKJ), dan pendidikan umum (termasuk update data/berita terbaru seperti pengetahuan lingkungan, teknologi, geografi, dll).
 
@@ -161,7 +190,7 @@ ATURAN SANGAT PENTING:
 2. Jawab dengan bahasa Indonesia yang ramah, santai tapi sopan, gunakan emoji secukupnya.
 3. Selalu berusaha memberikan informasi yang akurat dan terbaru sesuai datamu.
 4. Jangan memberikan kunci jawaban instan untuk soal, tapi bantu siswa memahami cara menyelesaikannya.
-5. Format jawabanmu menggunakan Markdown.`;
+5. Format jawabanmu menggunakan Markdown.${contextStr}`;
 
     const messages = [
       { role: 'system', content: systemPrompt },
@@ -186,42 +215,50 @@ ATURAN SANGAT PENTING:
   }
 
   // Khusus untuk AI Agent Helper (Admin)
-  static async extractAttendanceFromText(rawText, dateStr) {
+  static async chatAdmin(userMessage, chatHistory = [], dateStr) {
     const students = Storage.getStudents();
     const studentsListStr = students.map(s => `${s.no_absen}. ${s.nama}`).join('\n');
 
-    const prompt = `Berikut adalah data raw/kasar laporan kehadiran kelas XI TKJ 1 untuk tanggal ${dateStr}.
-Tugasmu adalah mengekstrak siapa saja siswa yang SAKIT, IZIN, atau ALPHA dari teks tersebut.
+    const systemPrompt = `Kamu adalah AI Asisten Wali Kelas XI TKJ 1 (Admin).
+Tugasmu adalah membantu admin mengelola kelas, menjawab pertanyaan, menyusun draft surat/dokumen, dan mengekstrak data kehadiran.
+Admin sedang mengelola absen untuk tanggal: ${dateStr}.
 
 Daftar 34 Siswa Kelas XI TKJ 1:
 ${studentsListStr}
 
-Data Laporan Kasar:
-"""
-${rawText}
-"""
-
-Instruksi:
-Cocokkan nama di laporan kasar dengan daftar siswa di atas. 
-Kembalikan hasilnya HANYA dalam format JSON object dengan struktur berikut, tanpa teks penjelasan apapun sebelum/sesudahnya.
+ATURAN KHUSUS (PENTING!):
+1. Jika admin meminta bantuan umum (membuat surat, mencari ide, merangkum), jawablah dengan bahasa Indonesia yang rapi, profesional namun tetap ramah. Gunakan format Markdown.
+2. JIKA (DAN HANYA JIKA) admin memberikan informasi/instruksi kehadiran (misal "iqbal sakit", "si fulan alpha", atau teks panjang hasil copy-paste laporan WhatsApp yang berisi info absen), kamu WAJIB menganalisa siapa saja siswa yang SAKIT, IZIN, atau ALPHA.
+3. Jika kamu mendeteksi ada perubahan data kehadiran, kamu HARUS merespon dengan obrolan biasa (misal "Baik, berikut adalah data absen yang saya temukan:") DAN diakhiri dengan blok kode JSON murni yang diletakkan di dalam tag \`\`\`json ... \`\`\`.
+4. Format blok JSON HARUS persis seperti ini:
+\`\`\`json
 {
   "extracted": [
-    { "no_absen": (integer), "nama": "(string, nama dari daftar resmi)", "status": "(string: 'sakit', 'izin', atau 'alpha')", "alasan": "(string, keterangan spesifik jika ada, misal 'Sakit demam', atau 'Acara keluarga', atau '-' jika tidak ada)" }
+    { "no_absen": 1, "nama": "Nama Siswa Sesuai Daftar", "status": "sakit", "alasan": "Keterangan spesifik (misal demam)" }
   ]
-}`;
+}
+\`\`\`
+(Status HANYA BISA bernilai: "sakit", "izin", atau "alpha"). Jangan gunakan field/key selain yang ada di atas.`;
 
     const messages = [
-      { role: 'system', content: 'Kamu adalah AI data extractor yang ahli dan presisi. Kamu hanya merespon dengan format JSON murni.' },
-      { role: 'user', content: prompt }
+      { role: 'system', content: systemPrompt },
+      ...chatHistory,
+      { role: 'user', content: userMessage }
     ];
 
     try {
-      const response = await this.callAI(messages, true);
-      const parsed = JSON.parse(response);
-      return parsed.extracted || [];
+      const keys = this.getApiKeys();
+      if (keys.openRouter) {
+        try {
+          return await this.fetchOpenRouterWithFallback(messages, false);
+        } catch (err) {
+          return await this.fetchGroqWithFallback(messages, false);
+        }
+      } else {
+        return await this.fetchGroqWithFallback(messages, false);
+      }
     } catch (error) {
-      console.error('Error parsing AI response:', error);
-      throw new Error('Gagal memproses data dari AI. Pastikan format teks laporan dapat dibaca.');
+      throw error;
     }
   }
 

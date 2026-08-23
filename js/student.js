@@ -445,6 +445,13 @@ export class StudentPortal {
         </div>
 
         <div class="chat-input-area">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 4px;">
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.85rem; color: var(--text-muted);">
+              <input type="checkbox" id="toggle-web-search" />
+              <span>🌐 Aktifkan Web Search (Beta)</span>
+            </label>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">Powered by Wikipedia & AI</span>
+          </div>
           <div class="chat-input-wrapper">
             <input type="text" id="chat-input" placeholder="Tanyakan ke AI..." autocomplete="off" />
             <button id="btn-send-chat" aria-label="Kirim Pesan">
@@ -634,11 +641,13 @@ export class StudentPortal {
         
         // Add thinking bubble
         const thinkingId = 'think-' + Date.now();
+        const useWebSearch = document.getElementById('toggle-web-search')?.checked || false;
+        
         chatArea.insertAdjacentHTML('beforeend', `
           <div class="chat-bubble ai" id="container-${thinkingId}">
             <div class="bubble-avatar">✨</div>
             <div class="bubble-content" id="${thinkingId}">
-              <span class="pulse-dot" style="display:inline-block; width:10px; height:10px;"></span> Mengetik...
+              <span class="pulse-dot" style="display:inline-block; width:10px; height:10px;"></span> ${useWebSearch ? 'Mencari informasi di internet...' : 'Mengetik...'}
             </div>
           </div>
         `);
@@ -646,7 +655,7 @@ export class StudentPortal {
 
         try {
           if (!window.AIAgent) throw new Error('AI Agent tidak tersedia.');
-          const response = await window.AIAgent.chatStudent(text, this.chatHistory);
+          const response = await window.AIAgent.chatStudent(text, this.chatHistory, useWebSearch);
           
           // Update history
           this.chatHistory.push({ role: 'user', content: text });
