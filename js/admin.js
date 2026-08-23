@@ -1474,6 +1474,7 @@ export class AdminPortal {
         fileInput.value = '';
       };
     }
+  }
 
   // ==========================================
   // ACTION HANDLERS & MODALS
