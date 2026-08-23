@@ -445,7 +445,7 @@ export class StudentPortal {
         </div>
 
         <div class="chat-input-area">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 4px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 4px; pointer-events: auto; width: 100%; max-width: 800px;">
             <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.85rem; color: var(--text-muted);">
               <input type="checkbox" id="toggle-web-search" />
               <span>🌐 Aktifkan Web Search (Beta)</span>
